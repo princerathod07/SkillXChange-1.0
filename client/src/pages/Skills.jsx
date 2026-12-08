@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { getSkillEligibility } from '../utils/skillEligibility';
 
 const DOMAINS = [
   'Programming & Tech',
@@ -25,6 +26,7 @@ export default function Skills() {
 
   const teachSkills = user?.teachSkills || [];
   const learnSkills = user?.learnSkills || [];
+  const { eligible, missingReason } = getSkillEligibility(user);
 
   const handleAdd = async (e) => {
     e.preventDefault();
@@ -67,6 +69,12 @@ export default function Skills() {
           Maintain skills you can teach and skills you want to learn.
         </p>
       </div>
+
+      {!eligible && (
+        <div className="notice">
+          Add {missingReason} to send or receive skill exchange requests.
+        </div>
+      )}
 
       <form onSubmit={handleAdd} className="panel p-5 space-y-3.5">
         <h2 className="text-sm font-semibold">Add skill</h2>

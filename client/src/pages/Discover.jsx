@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { Search, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { getSkillEligibility } from '../utils/skillEligibility';
 
 const DOMAINS = [
   'All',
@@ -14,6 +16,7 @@ const DOMAINS = [
 
 export default function Discover() {
   const { user } = useAuth();
+  const myEligibility = getSkillEligibility(user);
 
   const [students, setStudents] = useState([]);
   const [search, setSearch] = useState('');
@@ -46,6 +49,8 @@ export default function Discover() {
   }, [loadStudents]);
 
   const openRequestModal = (student) => {
+    const studentEligibility = getSkillEligibility(student);
+    if (!myEligibility.eligible || !studentEligibility.eligible) return;
     setSelectedStudent(student);
     setOfferedSkill(user?.teachSkills?.[0]?.name || '');
     setRequestedSkill(student.teachSkills?.[0]?.name || '');
@@ -90,6 +95,16 @@ export default function Discover() {
 
       {feedback && <div className="notice">{feedback}</div>}
 
+      {!myEligibility.eligible && (
+        <div className="notice">
+          Add {myEligibility.missingReason} in{' '}
+          <Link to="/skills" className="underline font-medium">
+            My Skills
+          </Link>{' '}
+          to send or receive exchange requests.
+        </div>
+      )}
+
       <div className="panel p-4 space-y-3">
         <div className="relative">
           <Search className="w-4 h-4 text-[var(--ink-muted)] absolute left-3 top-2.5" />
@@ -130,79 +145,98 @@ export default function Discover() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {students.map((stu) => (
-            <div key={stu._id} className="panel p-5 flex flex-col justify-between gap-4">
-              <div className="space-y-3.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-semibold">{stu.name}</h3>
-                    <p className="text-xs text-[var(--ink-secondary)]">
-                      {stu.college || 'College N/A'}
-                      {stu.department ? ` · ${stu.department}` : ''}
+          {students.map((stu) => {
+            const studentEligibility = getSkillEligibility(stu);
+            const canSendRequest = myEligibility.eligible && studentEligibility.eligible;
+            const disabledReason = !studentEligibility.eligible
+              ? `${stu.name} must add ${studentEligibility.missingReason} to receive requests`
+              : !myEligibility.eligible
+                ? `Add ${myEligibility.missingReason} in My Skills to send requests`
+                : '';
+
+            return (
+              <div key={stu._id} className="panel p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-semibold">{stu.name}</h3>
+                      <p className="text-xs text-[var(--ink-secondary)]">
+                        {stu.college || 'College N/A'}
+                        {stu.department ? ` · ${stu.department}` : ''}
+                      </p>
+                    </div>
+                    {stu.year && <span className="tag-outline">{stu.year}</span>}
+                  </div>
+
+                  {stu.bio && (
+                    <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">{stu.bio}</p>
+                  )}
+
+                  <div className="space-y-2.5 pt-1">
+                    <div>
+                      <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--ink-muted)] mb-1">
+                        Can Teach
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {stu.teachSkills?.length ? (
+                          stu.teachSkills.map((s) => (
+                            <span key={s._id} className="tag font-medium">
+                              {s.name}
+                              <span className="text-[var(--ink-muted)] font-normal">· {s.level}</span>
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-xs text-[var(--ink-muted)]">None listed</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--ink-muted)] mb-1">
+                        Wants to Learn
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {stu.learnSkills?.length ? (
+                          stu.learnSkills.map((s) => (
+                            <span key={s._id} className="tag-outline">
+                              {s.name}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-xs text-[var(--ink-muted)]">None listed</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {!studentEligibility.eligible && (
+                    <p className="notice text-xs py-1.5 px-2.5">
+                      Cannot receive requests until they add {studentEligibility.missingReason}.
                     </p>
-                  </div>
-                  {stu.year && <span className="tag-outline">{stu.year}</span>}
-                </div>
-
-                {stu.bio && (
-                  <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">{stu.bio}</p>
-                )}
-
-                <div className="space-y-2.5 pt-1">
-                  <div>
-                    <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--ink-muted)] mb-1">
-                      Can Teach
+                  )}
+                  <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-2">
+                      {(stu.interests || []).slice(0, 3).map((tag) => (
+                        <span key={tag} className="text-[11px] text-[var(--ink-muted)]">
+                          #{tag}
+                        </span>
+                      ))}
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {stu.teachSkills?.length ? (
-                        stu.teachSkills.map((s) => (
-                          <span key={s._id} className="tag font-medium">
-                            {s.name}
-                            <span className="text-[var(--ink-muted)] font-normal">· {s.level}</span>
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-xs text-[var(--ink-muted)]">None listed</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--ink-muted)] mb-1">
-                      Wants to Learn
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {stu.learnSkills?.length ? (
-                        stu.learnSkills.map((s) => (
-                          <span key={s._id} className="tag-outline">
-                            {s.name}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-xs text-[var(--ink-muted)]">None listed</span>
-                      )}
-                    </div>
+                    <button
+                      onClick={() => openRequestModal(stu)}
+                      disabled={!canSendRequest}
+                      title={disabledReason || undefined}
+                      className="btn-primary whitespace-nowrap"
+                    >
+                      Request Exchange
+                    </button>
                   </div>
                 </div>
               </div>
-
-              <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-2">
-                  {(stu.interests || []).slice(0, 3).map((tag) => (
-                    <span key={tag} className="text-[11px] text-[var(--ink-muted)]">
-                      #{tag}
-                    </span>
-                  ))}
-                </div>
-                <button
-                  onClick={() => openRequestModal(stu)}
-                  className="btn-primary whitespace-nowrap"
-                >
-                  Request Exchange
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

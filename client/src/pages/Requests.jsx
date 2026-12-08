@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { Check, X, Trash2, ArrowRight } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { getSkillEligibility } from '../utils/skillEligibility';
 
 const STATUS_CLASS = {
   pending: 'tag',
@@ -9,6 +12,9 @@ const STATUS_CLASS = {
 };
 
 export default function Requests() {
+  const { user } = useAuth();
+  const myEligibility = getSkillEligibility(user);
+
   const [incoming, setIncoming] = useState([]);
   const [outgoing, setOutgoing] = useState([]);
   const [tab, setTab] = useState('incoming');
@@ -88,6 +94,16 @@ export default function Requests() {
         </div>
       </div>
 
+      {!myEligibility.eligible && (
+        <div className="notice">
+          Add {myEligibility.missingReason} in{' '}
+          <Link to="/skills" className="underline font-medium">
+            My Skills
+          </Link>{' '}
+          to send or receive exchange requests.
+        </div>
+      )}
+
       {error && <div className="notice">{error}</div>}
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -137,6 +153,14 @@ export default function Requests() {
           <ul className="divide-y divide-[var(--border)]">
             {activeList.map((req) => {
               const peer = tab === 'incoming' ? req.sender : req.receiver;
+              const senderEligibility = getSkillEligibility(req.sender);
+              const acceptDisabled = !myEligibility.eligible || !senderEligibility.eligible;
+              const acceptDisabledReason = !myEligibility.eligible
+                ? `Add ${myEligibility.missingReason} in My Skills to accept requests`
+                : !senderEligibility.eligible
+                  ? `${peer?.name || 'Sender'} must add ${senderEligibility.missingReason} before this request can be accepted`
+                  : '';
+
               return (
                 <li
                   key={req._id}
@@ -165,6 +189,11 @@ export default function Requests() {
                     {req.message && (
                       <p className="text-xs text-[var(--ink-secondary)] pt-0.5">{req.message}</p>
                     )}
+                    {tab === 'incoming' && req.status === 'pending' && !senderEligibility.eligible && (
+                      <p className="text-[11px] text-[var(--ink-secondary)]">
+                        {peer?.name || 'Sender'} must add {senderEligibility.missingReason} before this request can be accepted.
+                      </p>
+                    )}
                     <p className="text-[11px] text-[var(--ink-muted)]">
                       {new Date(req.createdAt).toLocaleDateString()}
                     </p>
@@ -175,6 +204,8 @@ export default function Requests() {
                       <>
                         <button
                           onClick={() => handleRespond(req._id, 'accepted')}
+                          disabled={acceptDisabled}
+                          title={acceptDisabledReason || undefined}
                           className="btn-primary"
                         >
                           <Check className="w-3.5 h-3.5" /> Accept
